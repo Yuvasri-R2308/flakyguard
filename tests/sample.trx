@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010" id="00000000-0000-0000-0000-000000000001" name="Synthetic report">
+  <Results>
+    <UnitTestResult testId="10000000-0000-0000-0000-000000000001" testName="Ready" outcome="Passed" duration="00:00:01.2345678" />
+    <UnitTestResult testId="10000000-0000-0000-0000-000000000002" testName="Fails" outcome="Failed" duration="00:00:00.0010000"><Output><ErrorInfo><Message>fixture failure</Message></ErrorInfo></Output></UnitTestResult>
+    <UnitTestResult testId="10000000-0000-0000-0000-000000000003" testName="Pending" outcome="NotExecuted" />
+    <UnitTestResult testId="10000000-0000-0000-0000-000000000004" testName="Slow" outcome="Timeout" duration="1.02:03:04.5000000" />
+    <UnitTestResult testId="10000000-0000-0000-0000-000000000005" testName="InvalidDuration" outcome="Passed" duration="bad" />
+    <UnitTestResult testId="10000000-0000-0000-0000-000000000006" testName="Ready" outcome="Passed" duration="00:00:00.25" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest id="10000000-0000-0000-0000-000000000001" name="Ready"><TestMethod className="Sample.First" name="Ready" /></UnitTest>
+    <UnitTest id="10000000-0000-0000-0000-000000000006" name="Ready"><TestMethod className="Sample.Second" name="Ready" /></UnitTest>
+  </TestDefinitions>
+  <ResultSummary outcome="Failed" />
+</TestRun>

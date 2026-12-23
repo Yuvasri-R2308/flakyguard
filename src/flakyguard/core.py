@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import math
+import re
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from dataclasses import dataclass
@@ -108,13 +109,79 @@ def _parse_testng_iter(iterator) -> list[TestResult]:
     return results
 
 
+def _trx_duration(value: str) -> float:
+    """Convert the TRX TimeSpan format ([days.]hh:mm:ss[.fraction]) to seconds."""
+    match = re.fullmatch(r"(?:(\d+)\.)?(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?", value)
+    if not match:
+        return 0.0
+    days, hours, minutes, seconds, fraction = match.groups()
+    try:
+        hour, minute, second = int(hours), int(minutes), int(seconds)
+        if hour >= 24 or minute >= 60 or second >= 60:
+            return 0.0
+        return (
+            int(days or 0) * 86400 + hour * 3600 + minute * 60
+            + second + float("0." + (fraction or "0"))
+        )
+    except (ValueError, OverflowError):
+        return 0.0
+
+
+def _parse_trx_iter(iterator, root: ET.Element) -> list[TestResult]:
+    """Read TRX results and resolve class names from the later test definitions."""
+    results: list[tuple[str, TestResult]] = []
+    classes: dict[str, str] = {}
+    stack = [root]
+    for event, elem in iterator:
+        if event == "start":
+            stack.append(elem)
+            continue
+        stack.pop()
+        tag = _local(elem.tag)
+        parent = stack[-1] if stack else None
+        # A data-driven aggregate may already include its inner rows.
+        # Count the top-level result once, not both aggregate and children.
+        if tag == "UnitTestResult" and len(stack) == 2 and _local(parent.tag) == "Results":
+            outcome = (elem.get("outcome") or "").lower()
+            if outcome in ("passed", "passedbutrunaborted"):
+                status = "passed"
+            elif outcome in ("failed", "error", "timeout"):
+                status = "failed"
+            else:
+                status = "skipped"
+            results.append((
+                elem.get("testId", ""),
+                TestResult(elem.get("testName") or "unknown", status,
+                           _trx_duration(elem.get("duration", ""))),
+            ))
+            elem.clear()
+            parent.remove(elem)
+        elif tag == "UnitTest" and len(stack) == 2 and _local(parent.tag) == "TestDefinitions":
+            method = next((child for child in elem if _local(child.tag) == "TestMethod"), None)
+            test_id = elem.get("id")
+            class_name = method.get("className") if method is not None else None
+            if test_id and class_name:
+                classes[test_id] = class_name
+            elem.clear()
+            parent.remove(elem)
+    return [
+        TestResult(
+            f"{classes[test_id]}::{result.name}" if test_id in classes else result.name,
+            result.status, result.duration,
+        )
+        for test_id, result in results
+    ]
+
+
 def _parse_xml_stream(fh) -> list[TestResult]:
-    """Detect JUnit vs TestNG from root element and stream-parse the remaining events."""
+    """Detect JUnit, TestNG or TRX from root element and stream-parse the remaining events."""
     iterator = ET.iterparse(fh, events=("start", "end"))
     for event, elem in iterator:
         if event == "start":
             if _local(elem.tag) == "testng-results":
                 return _parse_testng_iter(iterator)
+            if _local(elem.tag) == "TestRun":
+                return _parse_trx_iter(iterator, elem)
             return _parse_junit_iter(iterator, initial_stack=[elem])
     return []
 
@@ -185,16 +252,16 @@ def parse_allure_json(path: str) -> list[TestResult]:
 
 
 def _is_zip_xml_member(filename: str) -> bool:
-    """Return True if a zip entry is an XML/gzipped-XML report and not metadata."""
+    """Return True if a zip entry is an XML/TRX or gzipped report and not metadata."""
     posix = PurePosixPath(filename)
     if "__MACOSX" in posix.parts or posix.name.startswith("._"):
         return False
     lower = posix.name.lower()
-    return lower.endswith(".xml") or lower.endswith(".xml.gz")
+    return lower.endswith((".xml", ".xml.gz", ".trx", ".trx.gz"))
 
 
 def parse_zip_reports(path: str) -> list[TestResult]:
-    """Stream-parse all JUnit and TestNG XML reports stored inside a .zip archive."""
+    """Stream-parse all JUnit, TestNG and TRX reports stored inside a .zip archive."""
     results: list[TestResult] = []
     with zipfile.ZipFile(path, "r") as zf:
         for info in sorted(zf.infolist(), key=lambda i: i.filename):
@@ -210,7 +277,7 @@ def parse_zip_reports(path: str) -> list[TestResult]:
 
 
 def parse_report(path: str) -> list[TestResult]:
-    """Recognize Allure result paths, .zip archives, and plain/gzipped JUnit/TestNG XML."""
+    """Recognize Allure result paths, .zip archives, and plain/gzipped JUnit/TestNG XML or TRX."""
     if str(path).endswith("-result.json") or Path(path).is_dir():
         return parse_allure_json(path)
     if str(path).lower().endswith(".zip") or zipfile.is_zipfile(path):

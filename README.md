@@ -2,7 +2,7 @@
 
 **Find your flaky tests before they find your release.**
 
-FlakyGuard compares JUnit / TestNG XML and Allure JSON from repeated CI runs.
+FlakyGuard compares JUnit / TestNG XML, MSTest TRX and Allure JSON from repeated CI runs.
 It ranks tests by how often they flip between pass and fail. A test that always fails is
 broken. A test that sometimes passes is flaky — and that's the one quietly
 eating your team's trust in CI.
@@ -56,12 +56,30 @@ Works with reports from:
 - **JUnit / Surefire** (Maven, Gradle)
 - **pytest** (`--junitxml`)
 - **Jest, Go, .NET** and anything else emitting JUnit XML
+- **MSTest / VSTest** (`.trx`, generated with `dotnet test --logger trx`)
 - **Allure** (`*-result.json` files or results directories)
 
 Show  the  10  highest-scoring  tests,  sorted  by  failure  count  (--sort  score|name|fails|duration):
 
     flakyguard  run1.xml  run2.xml  run3.xml  --top  10  --sort  fails
   
+### MSTest / VSTest results
+
+Pass a TRX report for each run, or a directory containing the reports:
+
+```bash
+flakyguard run-1.trx run-2.trx run-3.trx --fail-on-flaky
+```
+
+TRX test names use `Class::testName` when the test definition provides a
+class, otherwise the result's test name. Test IDs can change between runs.
+Passed (including PassedButRunAborted) counts as passed; Failed, Error and
+Timeout count as failed. NotExecuted, inconclusive and other non-definitive
+outcomes count as skipped. TimeSpan durations are converted to seconds;
+missing or invalid durations become zero. For a data-driven aggregate,
+only the top-level result counts, not the same execution's nested rows.
+Gzipped TRX and TRX reports inside ZIP archives work like XML reports.
+
 ### Allure results
 
 Pass one results directory per run, in run order. You can also pass individual
@@ -91,9 +109,9 @@ input report; durations are in milliseconds and unavailable run timestamps
 are zero. Two separate runs are not retries of the same test. The comparison
 across all input reports is in `results.extra["flakyguard.history"]`. Its
 `tests` use the same score and failure filters as `--json`; the standard
-last-run results stay unfiltered. In a directory, XML reports are processed
-in filename order, followed by all Allure results as one report. CI gate
-flags still use the cross-run comparison.
+last-run results stay unfiltered. In a directory, XML and TRX reports are
+processed in filename order, followed by all Allure results as one report.
+CI gate flags still use the cross-run comparison.
 
 ### CI gate
 
@@ -190,7 +208,7 @@ consistently, the saved pytest exit code still fails the job.
         exit "$result"
 ```
 
-You can mix directories and individual report paths. Each `*.xml` report
+You can mix directories and individual report paths. Each XML or TRX report
 directly inside a directory counts as one run. If Allure results are present,
 FlakyGuard ignores `environment.xml` and `*-attachment.xml`. Subdirectories
 are skipped when passing a directory directly.
