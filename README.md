@@ -303,11 +303,24 @@ contains the UTC `timestamp`, number of input `reports`, number of distinct
 table truncation). Invalid inputs do not add a row. Use the same filters
 across runs if you want to compare counts.
 
+### SVG badge
+
+```bash
+flakyguard reports/*.xml --badge-output badge.svg
+```
+
+Embed the generated file with `![Flaky test count](badge.svg)` in a README or
+publish it as a CI artifact. The badge shows the same filtered count as the CI
+gate, regardless of `--top`: green for zero, red otherwise. It is written
+alongside the normal report, even when a flaky-test gate exits with code 1.
+Use a separate path from the input reports and any other report or summary files.
+
 ### Options
 
 | Flag | Meaning |
 |---|---|
 | `--history FILE` | Create or append a JSONL summary without altering the usual report. |
+| `--badge-output FILE` | Write an SVG badge with the filtered flaky test count, before `--top` truncation. |
 | `--version` | Print the package version and exit without reading reports |
 | `--min-runs N` | Runs required before a test can be called flaky (default 3) |
 | `--include REGEX` | Track only tests whose full name matches a Python regular expression, e.g. `--include '^LoginTest::'`. |

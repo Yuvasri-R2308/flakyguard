@@ -54,6 +54,24 @@ def render_markdown(flaky: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def render_badge(count: int) -> str:
+    """Render a standalone SVG badge with the filtered flaky count."""
+    label_width = 78
+    count_width = 16 + 8 * len(str(count))
+    width = label_width + count_width
+    color = "#1a7f37" if count == 0 else "#c62828"
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20" role="img">
+  <title>Flaky tests: {count}</title>
+  <rect width="{label_width}" height="20" fill="#555"/>
+  <rect x="{label_width}" width="{count_width}" height="20" fill="{color}"/>
+  <g fill="#fff" font-family="Verdana, sans-serif" font-size="11" text-anchor="middle">
+    <text x="{label_width // 2}" y="14">flaky tests</text>
+    <text x="{label_width + count_width // 2}" y="14">{count}</text>
+  </g>
+</svg>
+'''
+
+
 def name_pattern(value: str) -> re.Pattern[str]:
     try:
         return re.compile(value)
@@ -199,6 +217,10 @@ def main(argv: list[str] | None = None) -> int:
         "--output", type=Path, metavar="FILE",
         help="write the table, JSON, CSV, or Markdown report to FILE",
     )
+    parser.add_argument(
+        "--badge-output", type=Path, metavar="FILE",
+        help="write an SVG badge showing the filtered flaky test count to FILE",
+    )
     parser.add_argument("--fail-on-flaky", action=argparse.BooleanOptionalAction, default=None, help="exit 1 if any flaky test is found (for CI gates; or [tool.flakyguard] fail_on_flaky)")
     parser.add_argument(
         "--history", type=Path, metavar="FILE",
@@ -321,6 +343,25 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("--history must use a different file from input and output reports")
         except (OSError, RuntimeError) as exc:
             print(f"error: could not check history path {args.history}: {exc}", file=sys.stderr)
+            return 2
+
+    if args.badge_output is not None:
+        summary_path = os.getenv("GITHUB_STEP_SUMMARY")
+        try:
+            other_paths = [Path(path) for path in reports if path != "-"]
+            # Allure directories are one run, but their result files are inputs too.
+            for path in list(other_paths):
+                if path.is_dir():
+                    other_paths.extend(p for p in path.glob("*-result.json") if p.is_file())
+            other_paths.extend(path for path in (args.output, args.html, args.history) if path is not None)
+            other_paths.extend(Path(path) for path in (args.baseline, summary_path) if path)
+            if any(same_path(args.badge_output, path) for path in other_paths):
+                parser.error(
+                    "--badge-output must use a different file from input and output "
+                    "reports, baseline, history and step summary"
+                )
+        except (OSError, RuntimeError) as exc:
+            print(f"error: could not check badge path {args.badge_output}: {exc}", file=sys.stderr)
             return 2
 
     results = []
@@ -485,6 +526,13 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if not args.quiet:
             print(f"Wrote report to {args.output}", file=sys.stderr)
+
+    if args.badge_output is not None:
+        try:
+            args.badge_output.write_text(render_badge(len(flaky)), encoding="utf-8")
+        except OSError as exc:
+            print(f"error: could not write badge {args.badge_output}: {exc.strerror or exc}", file=sys.stderr)
+            return 2
 
     summary_path = os.getenv("GITHUB_STEP_SUMMARY")
     if summary_path:
