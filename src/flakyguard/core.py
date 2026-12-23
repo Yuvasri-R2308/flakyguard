@@ -111,6 +111,35 @@ def parse_testng_xml(path: str) -> list[TestResult]:
     return results
 
 
+def parse_nunit_xml(path: str) -> list[TestResult]:
+    """Parse NUnit 3-format XML, retaining individual parameterized cases."""
+    results: list[TestResult] = []
+    for case, parent in _iter_elements(path, "test-case"):
+        # Full names include the fixture, method and parameterized case name.
+        # NUnit's numeric IDs describe a single run, not a stable identity.
+        name = case.get("fullname")
+        if not name:
+            name = case.get("name") or "unknown"
+            classname = case.get("classname")
+            if classname:
+                name = f"{classname}::{name}"
+        # Inconclusive and unknown outcomes are not evidence of pass or fail.
+        status = {"Passed": "passed", "Failed": "failed"}.get(
+            case.get("result"), "skipped"
+        )
+        try:
+            duration = float(case.get("duration") or 0)
+        except ValueError:
+            duration = 0.0
+        if not math.isfinite(duration) or duration < 0:
+            duration = 0.0
+        results.append(TestResult(name, status, duration))
+        case.clear()
+        if parent is not None:
+            parent.remove(case)
+    return results
+
+
 class AllureParseError(ValueError):
     """An invalid Allure result, including the filename within its run."""
 
@@ -165,7 +194,7 @@ def parse_allure_json(path: str) -> list[TestResult]:
 
 
 def parse_report(path: str) -> list[TestResult]:
-    """Recognize Allure result paths, then detect JUnit vs TestNG by XML root."""
+    """Recognize Allure result paths, then detect XML formats by root tag."""
     if str(path).endswith("-result.json") or Path(path).is_dir():
         return parse_allure_json(path)
     root_tag = ""
@@ -175,6 +204,8 @@ def parse_report(path: str) -> list[TestResult]:
             break
     if root_tag == "testng-results":
         return parse_testng_xml(path)
+    if root_tag == "test-run":
+        return parse_nunit_xml(path)
     return parse_junit_xml(path)
 
 

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synthetic NUnit 3-format example; all names and values are fictional. -->
+<test-run id="2" testcasecount="4" result="Failed" total="4" passed="1"
+          failed="1" inconclusive="1" skipped="1" duration="0.450">
+  <test-suite type="Assembly" id="0-1000" name="Example.Tests.dll"
+              fullname="Example.Tests.dll" result="Failed">
+    <test-suite type="TestFixture" id="0-1001" name="CheckoutTests"
+                fullname="Example.Tests.CheckoutTests" result="Failed">
+      <test-suite type="ParameterizedMethod" id="0-1002" name="Pay"
+                  fullname="Example.Tests.CheckoutTests.Pay" result="Failed">
+        <test-case id="0-1003" name="Pay(1)" fullname="Example.Tests.CheckoutTests.Pay(1)"
+                   classname="Example.Tests.CheckoutTests" methodname="Pay"
+                   result="Passed" duration="0.150"/>
+        <test-case id="0-1004" name="Pay(2)" fullname="Example.Tests.CheckoutTests.Pay(2)"
+                   classname="Example.Tests.CheckoutTests" methodname="Pay"
+                   result="Failed" duration="0.300">
+          <failure><message><![CDATA[Payment timed out.]]></message></failure>
+        </test-case>
+      </test-suite>
+      <test-case id="0-1005" name="Refund" fullname="Example.Tests.CheckoutTests.Refund"
+                 classname="Example.Tests.CheckoutTests" methodname="Refund"
+                 result="Skipped" label="Ignored" duration="0">
+        <reason><message><![CDATA[Feature not enabled.]]></message></reason>
+      </test-case>
+      <test-case id="0-1006" name="Cancel" fullname="Example.Tests.CheckoutTests.Cancel"
+                 classname="Example.Tests.CheckoutTests" methodname="Cancel"
+                 result="Inconclusive" duration="0">
+        <reason><message><![CDATA[Precondition not met.]]></message></reason>
+      </test-case>
+    </test-suite>
+  </test-suite>
+</test-run>

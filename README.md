@@ -2,7 +2,7 @@
 
 **Find your flaky tests before they find your release.**
 
-FlakyGuard compares JUnit / TestNG XML and Allure JSON from repeated CI runs.
+FlakyGuard compares JUnit / TestNG / NUnit XML and Allure JSON from repeated CI runs.
 It ranks tests by how often they flip between pass and fail. A test that always fails is
 broken. A test that sometimes passes is flaky — and that's the one quietly
 eating your team's trust in CI.
@@ -56,12 +56,28 @@ Works with reports from:
 - **JUnit / Surefire** (Maven, Gradle)
 - **pytest** (`--junitxml`)
 - **Jest, Go, .NET** and anything else emitting JUnit XML
+- **NUnit** (NUnit 3-format XML)
 - **Allure** (`*-result.json` files or results directories)
 
 Show  the  10  highest-scoring  tests,  sorted  by  failure  count  (--sort  score|name|fails|duration):
 
     flakyguard  run1.xml  run2.xml  run3.xml  --top  10  --sort  fails
   
+### NUnit results
+
+Pass one NUnit 3-format XML report per run, just like JUnit or TestNG
+reports. See [the synthetic example](examples/nunit-report.xml).
+
+```bash
+flakyguard nunit-run1.xml nunit-run2.xml nunit-run3.xml --fail-on-flaky
+```
+
+NUnit cases are identified by their full names (including parameterized case
+names); the report's per-run numeric IDs are ignored. Failed cases count as
+failures, and skipped or inconclusive cases do not count toward the pass/fail
+score. Durations are measured in seconds. Legacy NUnit 2 XML and xUnit XML
+are not supported by this parser.
+
 ### Allure results
 
 Pass one results directory per run, in run order. You can also pass individual
