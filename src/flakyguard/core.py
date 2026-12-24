@@ -116,7 +116,7 @@ def _iter_elements(path: str, target_tag: str):
             if event == "start":
                 stack.append(elem)
                 continue
-               stack.pop()                   
+           stack.pop()                   
             if _local(elem.tag) == target_tag:
                     parent = stack[-1] if stack else None
                     yield elem, parent
