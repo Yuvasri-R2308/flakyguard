@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "flakyguard"
 version = "0.2.0"
-description = "Find flaky tests by comparing JUnit/TestNG XML reports from repeated CI runs"
+description = "Find flaky tests by comparing JUnit/TestNG XML, MSTest TRX and Allure JSON reports from repeated CI runs"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"

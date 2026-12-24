@@ -161,7 +161,7 @@ def same_path(left: Path, right: Path) -> bool:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="flakyguard",
-        description="Find flaky tests by comparing JUnit/TestNG/NUnit XML or Allure JSON from repeated runs.",
+        description="Find flaky tests by comparing JUnit/TestNG/NUnit XML, TRX or Allure JSON from repeated runs.",
     )
     try:
         package_version = version("flakyguard")
@@ -171,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"%(prog)s {package_version}")
     parser.add_argument(
         "reports", nargs="+",
-        help="XML reports (.xml, .xml.gz, .zip), Allure *-result.json files, directories or glob patterns (use - once for XML stdin)",
+        help="XML/TRX reports (.xml, .xml.gz, .trx, .trx.gz, .zip), Allure *-result.json files, directories or glob patterns (use - once for XML stdin)",
     )
     parser.add_argument("--min-runs", type=int, default=None, help="minimum runs before a test can be called flaky (default 3, or [tool.flakyguard] min_runs)")
     parser.add_argument(
@@ -310,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
                 for path in (
                     *directory.glob("*.xml"),
                     *directory.glob("*.xml.gz"),
+                    *directory.glob("*.trx"),
+                    *directory.glob("*.trx.gz"),
                     *directory.glob("*.zip"),
                 )
                 if path.is_file()
@@ -322,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
                 ]
                 files.append(directory)
             if not files:
-                parser.error(f"No XML reports found in {directory} and no Allure *-result.json files")
+                parser.error(f"No XML reports found in {directory} and no TRX or Allure *-result.json files")
             reports.extend(str(path) for path in files)
         elif not os.path.lexists(argument) and any(char in argument for char in "*?["):
             # Shells such as cmd.exe pass patterns through literally.
