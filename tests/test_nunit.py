@@ -2,6 +2,7 @@ import gzip
 import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
+import zipfile
 
 import pytest
 
@@ -112,3 +113,17 @@ def test_nunit_cli_rejects_truncated_xml(tmp_path, capsys, monkeypatch):
     captured = capsys.readouterr()
     assert not captured.out
     assert "could not parse XML report" in captured.err
+
+
+def test_nunit_zip_dispatches_plain_gzip_and_other_xml_formats(tmp_path):
+    archive = tmp_path / "reports.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("a-nunit.xml", SAMPLE.read_bytes())
+        bundle.writestr("b-nunit.xml.gz", gzip.compress(SAMPLE.read_bytes()))
+        bundle.writestr(
+            "c-junit.xml",
+            '<testsuite><testcase classname="Other" name="test" time="0.1"/></testsuite>',
+        )
+    assert parse_report(str(archive)) == EXPECTED * 2 + [
+        TestResult("Other::test", "passed", 0.1),
+    ]

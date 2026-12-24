@@ -97,7 +97,7 @@ def _parse_testng_iter(iterator) -> list[TestResult]:
         if outcome == "SKIP" and retried:
             outcome = "FAIL"
         status = {"PASS": "passed", "FAIL": "failed", "SKIP": "skipped"}.get(outcome, "skipped")
-try:
+        try:
             duration = float(method.get("duration-ms", 0) or 0) / 1000.0
         except ValueError:
             duration = 0.0
@@ -108,24 +108,17 @@ try:
     return results
 
 
-def _iter_elements(path: str, target_tag: str):
-    """Yield (elem, parent) for finished elements matching ``target_tag`` in streaming order."""
-    stack: list[ET.Element] = []
-    with _open_report(path) as fh:
-        for event, elem in ET.iterparse(fh, events=("start", "end")):
-            if event == "start":
-                stack.append(elem)
-                continue
-           stack.pop()                   
-            if _local(elem.tag) == target_tag:
-                    parent = stack[-1] if stack else None
-                    yield elem, parent
-                
-   
-def parse_nunit_xml(path: str) -> list[TestResult]:
-    """Parse NUnit 3-format XML, retaining individual parameterized cases."""
+def _parse_nunit_iter(iterator, *, initial_stack: list[ET.Element] | None = None) -> list[TestResult]:
+    """Stream NUnit 3-format XML, retaining individual parameterized cases."""
     results: list[TestResult] = []
-    for case, parent in _iter_elements(path, "test-case"):
+    stack: list[ET.Element] = list(initial_stack or ())
+    for event, case in iterator:
+        if event == "start":
+            stack.append(case)
+            continue
+        stack.pop()
+        if _local(case.tag) != "test-case":
+            continue
         # Full names include the fixture, method and parameterized case name.
         # NUnit's numeric IDs describe a single run, not a stable identity.
         name = case.get("fullname")
@@ -137,7 +130,7 @@ def parse_nunit_xml(path: str) -> list[TestResult]:
         # Inconclusive and unknown outcomes are not evidence of pass or fail.
         status = {"Passed": "passed", "Failed": "failed"}.get(
             case.get("result"), "skipped"
-        ):
+        )
         try:
             duration = float(case.get("duration") or 0)
         except ValueError:
@@ -146,18 +139,27 @@ def parse_nunit_xml(path: str) -> list[TestResult]:
             duration = 0.0
         results.append(TestResult(name, status, duration))
         case.clear()
-        if parent is not None:            
+        parent = stack[-1] if stack else None
+        if parent is not None:
             parent.remove(case)
     return results
 
 
+def parse_nunit_xml(path: str) -> list[TestResult]:
+    """Parse an NUnit 3-format XML report."""
+    with _open_report(path) as fh:
+        return _parse_nunit_iter(ET.iterparse(fh, events=("start", "end")))
+
+
 def _parse_xml_stream(fh) -> list[TestResult]:
-    """Detect JUnit vs TestNG from root element and stream-parse the remaining events."""
+    """Detect JUnit, TestNG or NUnit by root tag and stream-parse the remaining events."""
     iterator = ET.iterparse(fh, events=("start", "end"))
     for event, elem in iterator:
         if event == "start":
             if _local(elem.tag) == "testng-results":
                 return _parse_testng_iter(iterator)
+            if _local(elem.tag) == "test-run":
+                return _parse_nunit_iter(iterator, initial_stack=[elem])
             return _parse_junit_iter(iterator, initial_stack=[elem])
     return []
 
@@ -237,7 +239,7 @@ def _is_zip_xml_member(filename: str) -> bool:
 
 
 def parse_zip_reports(path: str) -> list[TestResult]:
-    """Stream-parse all JUnit and TestNG XML reports stored inside a .zip archive."""
+    """Stream-parse JUnit, TestNG and NUnit XML reports stored inside a .zip archive."""
     results: list[TestResult] = []
     with zipfile.ZipFile(path, "r") as zf:
         for info in sorted(zf.infolist(), key=lambda i: i.filename):
@@ -258,16 +260,8 @@ def parse_report(path: str) -> list[TestResult]:
         return parse_allure_json(path)
     if str(path).lower().endswith(".zip") or zipfile.is_zipfile(path):
         return parse_zip_reports(path)
-    with _open_report(path) as fh:        
-        root_tag = ""
-        for _, elem in ET.iterparse(fh, events=("start",)):
-            root_tag = _local(elem.tag)
-            break
-    if root_tag == "testng-results":
-        return parse_testng_xml(path)
-    if root_tag == "test-run":
-        return parse_nunit_xml(path)
-    return parse_junit_xml(path)
+    with _open_report(path) as fh:
+        return _parse_xml_stream(fh)
 
 
 def flake_score(passes: int, fails: int) -> float:
