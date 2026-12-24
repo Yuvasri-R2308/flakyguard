@@ -173,8 +173,51 @@ def _parse_trx_iter(iterator, root: ET.Element) -> list[TestResult]:
     ]
 
 
+def _parse_nunit_iter(iterator, *, initial_stack: list[ET.Element] | None = None) -> list[TestResult]:
+    """Stream NUnit 3-format XML, retaining individual parameterized cases."""
+    results: list[TestResult] = []
+    stack: list[ET.Element] = list(initial_stack or ())
+    for event, case in iterator:
+        if event == "start":
+            stack.append(case)
+            continue
+        stack.pop()
+        if _local(case.tag) != "test-case":
+            continue
+        # Full names include the fixture, method and parameterized case name.
+        # NUnit's numeric IDs describe a single run, not a stable identity.
+        name = case.get("fullname")
+        if not name:
+            name = case.get("name") or "unknown"
+            classname = case.get("classname")
+            if classname:
+                name = f"{classname}::{name}"
+        # Inconclusive and unknown outcomes are not evidence of pass or fail.
+        status = {"Passed": "passed", "Failed": "failed"}.get(
+            case.get("result"), "skipped"
+        )
+        try:
+            duration = float(case.get("duration") or 0)
+        except ValueError:
+            duration = 0.0
+        if not math.isfinite(duration) or duration < 0:
+            duration = 0.0
+        results.append(TestResult(name, status, duration))
+        case.clear()
+        parent = stack[-1] if stack else None
+        if parent is not None:
+            parent.remove(case)
+    return results
+
+
+def parse_nunit_xml(path: str) -> list[TestResult]:
+    """Parse an NUnit 3-format XML report."""
+    with _open_report(path) as fh:
+        return _parse_nunit_iter(ET.iterparse(fh, events=("start", "end")))
+
+
 def _parse_xml_stream(fh) -> list[TestResult]:
-    """Detect JUnit, TestNG or TRX from root element and stream-parse the remaining events."""
+    """Detect JUnit, TestNG, NUnit or TRX by root tag and stream-parse the remaining events."""
     iterator = ET.iterparse(fh, events=("start", "end"))
     for event, elem in iterator:
         if event == "start":
@@ -182,6 +225,8 @@ def _parse_xml_stream(fh) -> list[TestResult]:
                 return _parse_testng_iter(iterator)
             if _local(elem.tag) == "TestRun":
                 return _parse_trx_iter(iterator, elem)
+            if _local(elem.tag) == "test-run":
+                return _parse_nunit_iter(iterator, initial_stack=[elem])
             return _parse_junit_iter(iterator, initial_stack=[elem])
     return []
 
@@ -261,7 +306,7 @@ def _is_zip_xml_member(filename: str) -> bool:
 
 
 def parse_zip_reports(path: str) -> list[TestResult]:
-    """Stream-parse all JUnit, TestNG and TRX reports stored inside a .zip archive."""
+    """Stream-parse JUnit, TestNG, NUnit and TRX reports stored inside a .zip archive."""
     results: list[TestResult] = []
     with zipfile.ZipFile(path, "r") as zf:
         for info in sorted(zf.infolist(), key=lambda i: i.filename):
@@ -277,7 +322,7 @@ def parse_zip_reports(path: str) -> list[TestResult]:
 
 
 def parse_report(path: str) -> list[TestResult]:
-    """Recognize Allure result paths, .zip archives, and plain/gzipped JUnit/TestNG XML or TRX."""
+    """Recognize Allure result paths, .zip archives, then detect report format by root tag."""
     if str(path).endswith("-result.json") or Path(path).is_dir():
         return parse_allure_json(path)
     if str(path).lower().endswith(".zip") or zipfile.is_zipfile(path):

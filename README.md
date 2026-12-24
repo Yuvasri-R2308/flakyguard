@@ -2,7 +2,7 @@
 
 **Find your flaky tests before they find your release.**
 
-FlakyGuard compares JUnit / TestNG XML, MSTest TRX and Allure JSON from repeated CI runs.
+FlakyGuard compares JUnit / TestNG / NUnit XML, MSTest TRX and Allure JSON from repeated CI runs.
 It ranks tests by how often they flip between pass and fail. A test that always fails is
 broken. A test that sometimes passes is flaky — and that's the one quietly
 eating your team's trust in CI.
@@ -57,6 +57,7 @@ Works with reports from:
 - **pytest** (`--junitxml`)
 - **Jest, Go, .NET** and anything else emitting JUnit XML
 - **MSTest / VSTest** (`.trx`, generated with `dotnet test --logger trx`)
+- **NUnit** (NUnit 3-format XML)
 - **Allure** (`*-result.json` files or results directories)
 
 Show  the  10  highest-scoring  tests,  sorted  by  failure  count  (--sort  score|name|fails|duration):
@@ -79,6 +80,21 @@ outcomes count as skipped. TimeSpan durations are converted to seconds;
 missing or invalid durations become zero. For a data-driven aggregate,
 only the top-level result counts, not the same execution's nested rows.
 Gzipped TRX and TRX reports inside ZIP archives work like XML reports.
+
+### NUnit results
+
+Pass one NUnit 3-format XML report per run, just like JUnit or TestNG
+reports. See [the synthetic example](examples/nunit-report.xml).
+
+```bash
+flakyguard nunit-run1.xml nunit-run2.xml nunit-run3.xml --fail-on-flaky
+```
+
+NUnit cases are identified by their full names (including parameterized case
+names); the report's per-run numeric IDs are ignored. Failed cases count as
+failures, and skipped or inconclusive cases do not count toward the pass/fail
+score. Durations are measured in seconds. Legacy NUnit 2 XML and xUnit XML
+are not supported by this parser.
 
 ### Allure results
 
