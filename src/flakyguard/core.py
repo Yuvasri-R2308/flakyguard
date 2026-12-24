@@ -97,7 +97,7 @@ def _parse_testng_iter(iterator) -> list[TestResult]:
         if outcome == "SKIP" and retried:
             outcome = "FAIL"
         status = {"PASS": "passed", "FAIL": "failed", "SKIP": "skipped"}.get(outcome, "skipped")
-
+try:
             duration = float(method.get("duration-ms", 0) or 0) / 1000.0
         except ValueError:
             duration = 0.0
