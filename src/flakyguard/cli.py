@@ -161,7 +161,7 @@ def same_path(left: Path, right: Path) -> bool:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="flakyguard",
-        description="Find flaky tests by comparing JUnit/TestNG XML or Allure JSON from repeated runs.",
+        description="Find flaky tests by comparing JUnit/TestNG/NUnit XML or Allure JSON from repeated runs.",
     )
     try:
         package_version = version("flakyguard")
