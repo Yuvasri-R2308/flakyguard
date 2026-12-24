@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.shop.OrderSuite" tests="5" failures="1" errors="0" skipped="1" time="3.40">
+  <testcase name="payWithTimeoutRetry" classname="com.shop.PaymentTest" time="1.20">
+    <flakyFailure message="Gateway read timed out" type="java.net.SocketTimeoutException">
+      at com.shop.PaymentTest.payWithTimeoutRetry(PaymentTest.java:42)
+    </flakyFailure>
+  </testcase>
+  <testcase name="reserveInventoryAfterTransientError" classname="com.shop.PaymentTest" time="0.90">
+    <flakyError message="Connection reset" type="java.io.IOException">
+      at com.shop.PaymentTest.reserveInventoryAfterTransientError(PaymentTest.java:68)
+    </flakyError>
+  </testcase>
+  <testcase name="captureAlwaysFails" classname="com.shop.PaymentTest" time="1.05">
+    <failure message="503 Service Unavailable" type="java.lang.AssertionError"/>
+    <rerunFailure message="503 Service Unavailable" type="java.lang.AssertionError"/>
+  </testcase>
+  <testcase name="validateCoupon" classname="com.shop.PaymentTest" time="0.25"/>
+  <testcase name="legacyExport" classname="com.shop.PaymentTest" time="0.00">
+    <skipped message="Deprecated endpoint"/>
+  </testcase>
+</testsuite>
