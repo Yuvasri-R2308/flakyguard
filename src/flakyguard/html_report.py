@@ -8,12 +8,17 @@ def render_report(rows: list[dict], report_count: int) -> str:
     if not rows:
         results = "<p>No flaky tests found.</p>"
     else:
+        show_retries = any(row.get("retries", 0) > 0 for row in rows)
+        headers = ("Test", "Flake score", "Pass", "Fail", "Skip", "Runs", "Avg time")
+        if show_retries:
+            headers = ("Test", "Flake score", "Pass", "Fail", "Retries", "Skip", "Runs", "Avg time")
         cells = [
             "  <tr>"
             f"<th scope=\"row\">{escape(row['name'])}{' (new)' if row.get('new') else ''}</th>"
             f"<td>{row['flake_score']}</td>"
             f"<td>{row['passes']}</td><td>{row['fails']}</td>"
-            f"<td>{row['skips']}</td><td>{row['runs']}</td>"
+            + (f"<td>{row.get('retries', 0)}</td>" if show_retries else "")
+            + f"<td>{row['skips']}</td><td>{row['runs']}</td>"
             f"<td>{row['avg_duration']:.2f}s</td>"
             "</tr>"
             for row in rows
@@ -24,7 +29,7 @@ def render_report(rows: list[dict], report_count: int) -> str:
             "<thead><tr>",
             *[
                 f'<th scope="col">{label}</th>'
-                for label in ("Test", "Flake score", "Pass", "Fail", "Skip", "Runs", "Avg time")
+                for label in headers
             ],
             "</tr></thead>",
             "<tbody>",

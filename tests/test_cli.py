@@ -1,6 +1,8 @@
 import csv
 import io
 import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
@@ -898,4 +900,126 @@ def test_history_does_not_join_an_unterminated_line(tmp_path, capsys):
     assert main([*write_reports(tmp_path), "--history", str(target)]) == 2
     assert "existing history must end with a newline" in capsys.readouterr().err
     assert target.read_bytes() == b'{"partial":'
+
+
+@pytest.mark.parametrize(("flags", "count", "color", "status"), [
+    (["--quiet", "--include", "stable", "--fail-on-flaky"], 0, "#1a7f37", 0),
+    (["--quiet", "--top", "1", "--max-flaky", "1"], 2, "#c62828", 1),
+    (["--json", "--min-fails", "2", "--fail-on-flaky"], 1, "#c62828", 1),
+])
+def test_badge_uses_filtered_count_before_table_truncation(
+    tmp_path, capsys, flags, count, color, status,
+):
+    paths = write_reports(tmp_path)
+    badge_path = tmp_path / "badge.svg"
+    baseline = write_baseline(tmp_path, ["S::coin"])
+    history = tmp_path / "history.jsonl"
+    assert main([
+        *paths, *flags, "--baseline", baseline, "--history", str(history),
+        "--badge-output", str(badge_path),
+    ]) == status
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    if "--top" in flags:
+        assert captured.out == "S::coin\nShowing top 1 of 2 flaky test(s) out of 3 tracked.\n"
+    elif "--json" in flags:
+        assert [(row["name"], row["new"]) for row in json.loads(captured.out)["flaky"]] == [
+            ("S::coin", False),
+        ]
+    else:
+        assert captured.out == "No flaky tests found across 4 report(s).\n"
+    assert json.loads(history.read_text(encoding="utf-8"))["flaky_tests"] == count
+
+    badge = ET.parse(badge_path).getroot()
+    svg = "{http://www.w3.org/2000/svg}"
+    assert badge.tag == f"{svg}svg"
+    assert badge.findtext(f"{svg}title") == f"Flaky tests: {count}"
+    assert [text.text for text in badge.findall(f".//{svg}text")] == ["flaky tests", str(count)]
+    count_background = badge.findall(f"{svg}rect")[1]
+    assert count_background.get("fill") == color
+
+
+def test_badge_is_not_written_on_report_input_error(tmp_path, capsys):
+    paths = write_reports(tmp_path)
+    badge = tmp_path / "badge.svg"
+    assert main([*paths, str(tmp_path / "missing.xml"), "--badge-output", str(badge)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "report file not found" in captured.err
+    assert not badge.exists()
+
+
+@pytest.mark.parametrize("collision", ["xml", "allure", "--output", "--html", "--history", "--baseline", "summary"])
+def test_badge_cannot_overwrite_another_file(tmp_path, monkeypatch, capsys, collision):
+    paths = write_reports(tmp_path)
+    if collision == "xml":
+        target = Path(paths[0])
+    elif collision == "allure":
+        directory = tmp_path / "allure"
+        directory.mkdir()
+        target = directory / "case-result.json"
+        target.write_text('{"name": "case", "status": "passed"}', encoding="utf-8")
+        paths.append(str(directory))
+    elif collision == "--baseline":
+        target = Path(write_baseline(tmp_path, ["S::coin"]))
+    else:
+        target = tmp_path / "existing"
+        target.write_bytes(b"original\n")
+    if collision.startswith("--"):
+        paths.extend([collision, str(target)])
+    if collision == "summary":
+        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(target))
+
+    original = target.read_bytes()
+    with pytest.raises(SystemExit) as error:
+        main([*paths, "--badge-output", str(target)])
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--badge-output must use a different file" in captured.err
+    assert target.read_bytes() == original
+
+
+def test_badge_reports_write_failure_before_gate_exit(tmp_path, capsys):
+    paths = write_reports(tmp_path)
+    assert main([*paths, "--quiet", "--fail-on-flaky", "--badge-output", str(tmp_path)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "S::coin\nS::mostly\n2 flaky test(s) out of 3 tracked.\n"
+    assert f"error: could not write badge {tmp_path}:" in captured.err
+    assert "Traceback" not in captured.err
+def test_zip_archives_combine_via_cli_and_directory(tmp_path, capsys):
+    import zipfile
+
+    zip_dir = tmp_path / "zips"
+    zip_dir.mkdir()
+    for i, body in enumerate(RUNS):
+        arc = zip_dir / f"run{i}.zip"
+        with zipfile.ZipFile(arc, "w") as zf:
+            zf.writestr(f"artifacts/run{i}.xml", body)
+            zf.writestr("meta/summary.txt", "ignored")
+
+    assert main([str(zip_dir), "--json", "--fail-on-flaky"]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert [row["name"] for row in data["flaky"]] == ["S::coin", "S::mostly"]
+
+    # Single zip archive bundling multiple repeated runs
+    bundle = tmp_path / "all-runs.zip"
+    with zipfile.ZipFile(bundle, "w") as zf:
+        for i, body in enumerate(RUNS):
+            zf.writestr(f"run{i}/junit.xml", body)
+        zf.writestr("report.html", "<html>ignored</html>")
+
+    assert main([str(bundle), "--json"]) == 0
+    bundle_data = json.loads(capsys.readouterr().out)
+    assert [row["name"] for row in bundle_data["flaky"]] == ["S::coin", "S::mostly"]
+
+
+def test_corrupt_zip_archive_exits_2_cleanly(tmp_path, capsys):
+    bad = tmp_path / "broken.zip"
+    bad.write_bytes(b"not a zip archive")
+    assert main([str(bad)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "could not read report" in captured.err
+    assert "Traceback" not in captured.err
 

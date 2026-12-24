@@ -168,3 +168,35 @@ def test_parse_gzipped_junit_and_testng_reports(tmp_path):
     testng_xml = tmp_path / "testng-results.xml"
     testng_xml.write_text(TESTNG, encoding="utf-8")
     assert parse_report(str(testng_gz)) == parse_report(str(testng_xml))
+
+
+def test_parse_zip_archive_junit_testng_and_ignores_non_xml(tmp_path):
+    import gzip
+    import zipfile
+    from flakyguard.core import parse_report
+
+    archive = tmp_path / "ci-artifacts.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("nested/junit.xml", JUNIT)
+        zf.writestr("reports/testng.xml.gz", gzip.compress(TESTNG.encode("utf-8")))
+        zf.writestr("notes/README.txt", "not xml")
+        zf.writestr("screenshots/fail.png", b"\x89PNG\r\n")
+        zf.writestr("__MACOSX/._junit.xml", "<broken")
+
+    results = parse_report(str(archive))
+    assert [(r.name, r.status) for r in results] == [
+        ("LoginTest::validLogin", "passed"),
+        ("LoginTest::flakyLogin", "failed"),
+        ("LoginTest::skippedOne", "skipped"),
+        ("CheckoutTest::pay", "passed"),
+    ]
+
+
+def test_parse_zip_with_only_non_xml_returns_empty(tmp_path):
+    import zipfile
+    from flakyguard.core import parse_report
+
+    archive = tmp_path / "logs.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("console.log", "build ok")
+    assert parse_report(str(archive)) == []
