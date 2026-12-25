@@ -28,6 +28,22 @@ pip install -e .
 flakyguard examples/run1.xml examples/run2.xml examples/run3.xml examples/run4.xml examples/run5.xml
 ```
 
+### Docker
+
+Build the image from the repository root and mount the reports read-only:
+
+```bash
+docker build -t flakyguard:local .
+docker run --rm -v "$PWD/examples:/reports:ro" flakyguard:local \
+  run1.xml run2.xml run3.xml run4.xml run5.xml
+```
+
+The CLI is the image entry point; use its usual options, such as
+`--json` or `--fail-on-flaky`. With no arguments the container prints help.
+Relative paths are resolved in `/reports`. The container runs as a non-root
+user. To save a report in a host-mounted directory, provide a writable mount
+and, if necessary, use Docker's `--user` option with your host UID/GID.
+
 ## Usage
 
 Pass reports from several runs of the same suite.
