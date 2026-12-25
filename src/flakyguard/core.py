@@ -39,6 +39,13 @@ def _open_report(path: str):
         yield raw
 
 
+def _parse_junit_time(elem: ET.Element) -> float:
+    try:
+        return float(elem.get("time", 0) or 0)
+    except ValueError:
+        return 0.0
+
+
 def _parse_junit_iter(iterator, *, initial_stack: list[ET.Element] | None = None) -> list[TestResult]:
     """Stream JUnit ``<testcase>`` elements from an ``ET.iterparse`` start/end iterator."""
     results: list[TestResult] = []
@@ -55,16 +62,18 @@ def _parse_junit_iter(iterator, *, initial_stack: list[ET.Element] | None = None
         classname = elem.get("classname", "")
         full = f"{classname}::{name}" if classname else name
         status = "passed"
+        retry_durations: list[float] = []
         for child in elem:
             tag = _local(child.tag)
             if tag in ("failure", "error"):
                 status = "failed"
             elif tag == "skipped":
                 status = "skipped"
-        try:
-            duration = float(elem.get("time", 0) or 0)
-        except ValueError:
-            duration = 0.0
+            elif tag in ("flakyFailure", "flakyError", "rerunFailure", "rerunError"):
+                retry_durations.append(_parse_junit_time(child))
+        duration = _parse_junit_time(elem)
+        for retry_duration in retry_durations:
+            results.append(TestResult(full, "failed", retry_duration, retried=True))
         results.append(TestResult(full, status, duration))
         elem.clear()
         parent = stack[-1] if stack else None

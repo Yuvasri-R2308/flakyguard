@@ -390,6 +390,11 @@ scores 1.0, but still needs a third attempt to meet the default threshold.
 Try `flakyguard examples/testng-retries.xml --min-runs 2` to see `CheckoutTest::pay`
 flagged while `CheckoutTest::refund` (two failed attempts) stays off the list.
 
+Maven Surefire reports generated with `rerunFailingTestsCount` work the same
+way: `<flakyFailure>` / `<flakyError>` children add failed retry attempts before
+the passing run (and `<rerunFailure>` / `<rerunError>` record failed reruns).
+Try `flakyguard examples/surefire-reruns.xml --min-runs 2`.
+
 FlakyGuard warns on stderr when a tracked test appears in every input report
 and all its results are skips. The warning leaves the report and exit status
 unchanged.
