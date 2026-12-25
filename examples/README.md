@@ -16,7 +16,7 @@ This directory contains sample test reports that demonstrate how FlakyGuard hand
 
 ## TestNG Report
 
-- `testng-retries.xml`: Demonstrates TestNG retry behaviour, including retried test methods that fail initially and later pass.
+- `testng-retries.xml`: Demonstrates TestNG retry behaviour, including a retry that later passes and another that later fails.
 
 ## Running FlakyGuard
 
