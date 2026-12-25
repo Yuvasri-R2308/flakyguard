@@ -13,3 +13,19 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e . pytest
       - run: pytest -q
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the container
+        run: docker build -t flakyguard:ci .
+      - name: Check the CLI entry point
+        run: docker run --rm flakyguard:ci --version
+      - name: Detect the known flaky test and verify CI gate
+        run: |
+          reports=(run1.xml run2.xml run3.xml run4.xml run5.xml)
+          docker run --rm -v "$PWD/examples:/reports:ro" flakyguard:ci "${reports[@]}" --json > docker-report.json
+          python3 -c 'import json; p=json.load(open("docker-report.json")); assert {r["name"] for r in p["flaky"]} == {"LoginTest::validLoginTimesOut"}'
+          status=0
+          docker run --rm -v "$PWD/examples:/reports:ro" flakyguard:ci "${reports[@]}" --fail-on-flaky || status=$?
+          test "$status" -eq 1
