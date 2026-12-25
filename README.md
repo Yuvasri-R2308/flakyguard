@@ -173,11 +173,51 @@ environment variable yourself.
 
 #### Jenkins
 
-Use `stash` / `unstash` (or `copyArtifacts`) to gather XML reports across runs into `reports/`, then run:
+Add this `Jenkinsfile` to the root of the FlakyGuard checkout (or adapt it to
+your own pytest project). The Jenkins agent needs a POSIX shell, Python 3.10+
+with `venv`, and the ability to install Python packages. The job runs the
+same suite three times so each run produces its own JUnit XML report. It
+compares the reports even when an individual test run fails.
 
-```bash
-flakyguard reports/*.xml --fail-on-flaky
+```groovy
+pipeline {
+    agent any
+    stages {
+        stage('Flaky test gate') {
+            steps {
+                sh '''
+                    set -eu
+                    python3 -m venv .venv
+                    .venv/bin/python -m pip install . pytest
+                    mkdir -p reports
+                    result=0
+                    for run in 1 2 3; do
+                        report="reports/run-$run.xml"
+                        rm -f "$report"
+                        .venv/bin/python -m pytest --junitxml="$report" || result=$?
+                    done
+                    .venv/bin/flakyguard reports/run-1.xml reports/run-2.xml reports/run-3.xml --fail-on-flaky || exit $?
+                    exit "$result"
+                '''
+            }
+        }
+    }
+    post {
+        always {
+            archiveArtifacts artifacts: 'reports/run-*.xml', allowEmptyArchive: true
+        }
+    }
+}
 ```
+
+FlakyGuard exits nonzero if it detects flaky tests or cannot read a required
+report. The saved pytest exit code also fails the build for consistently
+failing tests. Jenkins archives the generated XML reports even when the gate
+fails, so you can inspect them later. For an existing Jenkins test pipeline,
+replace the pytest command with your own JUnit-compatible test runner and
+install FlakyGuard from your chosen package source. Alternatively, use
+`stash` / `unstash` (or `copyArtifacts`) to collect reports from separate
+runs and invoke the same gate on the collected XML files.
 
 #### GitLab CI
 
